@@ -73,4 +73,4 @@ This pulls the MolCrafts features from ghcr, so local edits under `features/src/
 
 ## Releasing
 
-`.github/workflows/release.yml` on a push to `master`: publish features → verify meta-features against the fresh publish → build and push both images. Bump [`VERSION`](VERSION) to cut a new tag.
+`.github/workflows/release.yml` on a `v*` tag pushed to MolCrafts (the tag must point at a commit on `master`): publish features → verify meta-features against the fresh publish → build and push both images. Bump [`VERSION`](VERSION) first; it names the image tag. A `workflow_dispatch` run is a dry run that publishes nothing.

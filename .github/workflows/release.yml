@@ -1,22 +1,25 @@
-name: Release
+name: release
 
-on:
+'on':
   push:
-    branches: [master]
-    paths:
-      - 'features/**'
-      - 'images/**'
-      - '.github/workflows/release.yml'
-  workflow_dispatch:
+    tags:
+    - v*
+  workflow_dispatch: null
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  context:
+    permissions:
+      contents: read
+    name: release
+    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+
   # ---------------------------------------------------------------------------
   # 1. Publish features.
   #
@@ -27,7 +30,10 @@ jobs:
   # two builds of the same commit raced each other.
   # ---------------------------------------------------------------------------
   publish-features:
-    name: Publish features to ghcr.io
+    if: needs.context.outputs.publish == 'true'
+    needs:
+    - context
+    name: release / Publish features to ghcr.io
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -56,10 +62,13 @@ jobs:
   # before anyone opens a container.
   # ---------------------------------------------------------------------------
   verify-meta-features:
-    name: "Verify ${{ matrix.feature }} (post-publish)"
+    if: needs.context.outputs.skip-pr != 'true'
+    name: release / Verify ${{ matrix.feature }} (post-publish)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: publish-features
+    needs:
+    - context
+    - publish-features
     permissions:
       contents: read
       packages: read
@@ -88,10 +97,13 @@ jobs:
   # 3. Build and push the prebuilt images.
   # ---------------------------------------------------------------------------
   build-images:
-    name: "Build ${{ matrix.image }}"
+    if: needs.context.outputs.publish == 'true'
+    name: release / Build ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    needs: verify-meta-features
+    needs:
+    - context
+    - verify-meta-features
     permissions:
       contents: read
       packages: write
