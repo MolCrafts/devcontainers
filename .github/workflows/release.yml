@@ -14,11 +14,21 @@ permissions:
   contents: read
 
 jobs:
-  context:
+  # On a tag: it is the version, it is on master, and the checks passed there.
+  guard:
+    name: release / guard
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    name: release
-    uses: MolCrafts/molcrafts-ci/.github/workflows/context.yml@3cc26f4ff1b8b6d09365d677c4a05cc8cbb70a76
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: molci release-ready --version "$(tr -d '[:space:]' < images/VERSION)"
 
   # ---------------------------------------------------------------------------
   # 1. Publish features.
@@ -30,10 +40,9 @@ jobs:
   # two builds of the same commit raced each other.
   # ---------------------------------------------------------------------------
   publish-features:
-    if: needs.context.outputs.publish == 'true'
-    needs:
-    - context
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
     name: release / Publish features to ghcr.io
+    needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -62,12 +71,10 @@ jobs:
   # before anyone opens a container.
   # ---------------------------------------------------------------------------
   verify-meta-features:
-    if: needs.context.outputs.skip-pr != 'true'
     name: release / Verify ${{ matrix.feature }} (post-publish)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs:
-    - context
     - publish-features
     permissions:
       contents: read
@@ -97,12 +104,11 @@ jobs:
   # 3. Build and push the prebuilt images.
   # ---------------------------------------------------------------------------
   build-images:
-    if: needs.context.outputs.publish == 'true'
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
     name: release / Build ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     needs:
-    - context
     - verify-meta-features
     permissions:
       contents: read
