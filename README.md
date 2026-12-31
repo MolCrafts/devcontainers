@@ -152,7 +152,7 @@ shellcheck --severity=warning --shell=bash features/src/*/install.sh   # the com
 devcontainer build --workspace-folder images/molcrafts-cpu --image-name molcrafts-cpu:local
 ```
 
-A push checks the layout, the schemas and the image configs. `master` also runs the feature tests, which need Docker. The scheme is described in [molcrafts-ci](https://github.com/MolCrafts/molcrafts-ci/blob/dev/docs/ci.md).
+A push runs every check that it can break: the layout, the schemas and the image configs. GitHub alone runs the feature tests, which need Docker. The scheme is described in [molcrafts-ci](https://github.com/MolCrafts/molcrafts-ci/blob/dev/docs/ci.md).
 
 Meta-features resolve their `dependsOn` graph from ghcr, so they can only be tested against **published** versions — `release.yml` runs their tests immediately after the publish step, which is the earliest point the test means anything.
 
