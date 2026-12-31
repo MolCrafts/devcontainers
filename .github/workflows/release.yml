@@ -1,22 +1,35 @@
-name: Release
+name: release
 
-on:
+'on':
   push:
-    branches: [master]
-    paths:
-      - 'features/**'
-      - 'images/**'
-      - '.github/workflows/release.yml'
-  workflow_dispatch:
+    tags:
+    - v*
+  workflow_dispatch: null
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  # On a tag: it is the version, it is on master, and the checks passed there.
+  guard:
+    name: release / guard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: MolCrafts/molcrafts-ci/actions/setup-molci@v1
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: molci release-ready --version "$(tr -d '[:space:]' < images/VERSION)"
+
   # ---------------------------------------------------------------------------
   # 1. Publish features.
   #
@@ -27,7 +40,9 @@ jobs:
   # two builds of the same commit raced each other.
   # ---------------------------------------------------------------------------
   publish-features:
-    name: Publish features to ghcr.io
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
+    name: release / Publish features to ghcr.io
+    needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -35,10 +50,10 @@ jobs:
       packages: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
 
       - name: Publish
-        uses: devcontainers/action@v1
+        uses: devcontainers/action@v1.4.4
         with:
           publish-features: "true"
           base-path-to-features: "./features/src"
@@ -56,10 +71,11 @@ jobs:
   # before anyone opens a container.
   # ---------------------------------------------------------------------------
   verify-meta-features:
-    name: "Verify ${{ matrix.feature }} (post-publish)"
+    name: release / Verify ${{ matrix.feature }} (post-publish)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: publish-features
+    needs:
+    - publish-features
     permissions:
       contents: read
       packages: read
@@ -68,11 +84,11 @@ jobs:
       matrix:
         feature: [molpy, molrs, molvis, molexp, molnex]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
 
       # Freshly published ghcr packages are private until the package settings
       # are changed. Log in so this job works either way.
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -88,10 +104,12 @@ jobs:
   # 3. Build and push the prebuilt images.
   # ---------------------------------------------------------------------------
   build-images:
-    name: "Build ${{ matrix.image }}"
+    if: github.event_name == 'push' && github.repository_owner == 'MolCrafts'
+    name: release / Build ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    needs: verify-meta-features
+    needs:
+    - verify-meta-features
     permissions:
       contents: read
       packages: write
@@ -110,12 +128,12 @@ jobs:
             # CUDA has no arm64 desktop story worth shipping here.
             platforms: linux/amd64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
 
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
